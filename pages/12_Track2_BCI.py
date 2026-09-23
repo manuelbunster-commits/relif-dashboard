@@ -94,10 +94,11 @@ if df.empty:
     st.stop()
 
 # ── Métricas base ────────────────────────────────────────────────────────────
-total       = len(df)
-n_ruts_uniq = int(df["rut"].nunique())
-n_success = int(df["success"].sum())
-pct_ok    = round(n_success / total * 100) if total else 0
+total          = len(df)
+n_ruts_uniq    = int(df["rut"].nunique())
+n_success      = int(df["success"].sum())
+n_success_ruts = int(df.loc[df["success"], "rut"].nunique())
+pct_ok         = round(n_success_ruts / n_ruts_uniq * 100) if n_ruts_uniq else 0
 n_404     = int((df["statusCode"] == 404).sum())
 n_500     = int((df["statusCode"] == 500).sum())
 pct_404   = round(n_404 / total * 100) if total else 0
@@ -133,7 +134,7 @@ with k3:
         <span class="kpi-icon">🏆</span>
         <div class="kpi-label">Winrate</div>
         <div class="kpi-value" data-counter="{pct_ok}" data-suffix="%">{pct_ok}%</div>
-        <span class="kpi-delta neutral">{n_success:,} / {total:,} exitosas</span>
+        <span class="kpi-delta neutral">{n_success_ruts:,} / {n_ruts_uniq:,} RUTs con éxito</span>
     </div>""", unsafe_allow_html=True)
 with k4:
     st.markdown(f"""
