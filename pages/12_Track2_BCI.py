@@ -94,7 +94,8 @@ if df.empty:
     st.stop()
 
 # ── Métricas base ────────────────────────────────────────────────────────────
-total     = len(df)
+total       = len(df)
+n_ruts_uniq = int(df["rut"].nunique())
 n_success = int(df["success"].sum())
 pct_ok    = round(n_success / total * 100) if total else 0
 n_404     = int((df["statusCode"] == 404).sum())
@@ -109,7 +110,7 @@ ingreso_total     = ingreso_consultas + ingreso_exitos
 
 # ── KPI cards — operación ────────────────────────────────────────────────────
 _section_header("Operación", "📡")
-k1, k2, k3, k4 = st.columns(4)
+k1, k2, k3, k4, k5 = st.columns(5)
 with k1:
     st.markdown(f"""
     <div class="kpi-card blue" style="min-height:126px;animation:fadeSlideUp 0.45s ease forwards;animation-delay:0s;opacity:0">
@@ -120,13 +121,21 @@ with k1:
     </div>""", unsafe_allow_html=True)
 with k2:
     st.markdown(f"""
+    <div class="kpi-card purple" style="min-height:126px;animation:fadeSlideUp 0.45s ease forwards;animation-delay:0.05s;opacity:0">
+        <span class="kpi-icon">🧑</span>
+        <div class="kpi-label">RUTs únicos</div>
+        <div class="kpi-value" data-counter="{n_ruts_uniq}">{n_ruts_uniq}</div>
+        <span class="kpi-delta neutral">{total - n_ruts_uniq:,} reintentos</span>
+    </div>""", unsafe_allow_html=True)
+with k3:
+    st.markdown(f"""
     <div class="kpi-card green" style="min-height:126px;animation:fadeSlideUp 0.45s ease forwards;animation-delay:0.1s;opacity:0">
         <span class="kpi-icon">🏆</span>
         <div class="kpi-label">Winrate</div>
         <div class="kpi-value" data-counter="{pct_ok}" data-suffix="%">{pct_ok}%</div>
         <span class="kpi-delta neutral">{n_success:,} / {total:,} exitosas</span>
     </div>""", unsafe_allow_html=True)
-with k3:
+with k4:
     st.markdown(f"""
     <div class="kpi-card amber" style="min-height:126px;animation:fadeSlideUp 0.45s ease forwards;animation-delay:0.2s;opacity:0">
         <span class="kpi-icon">🔍</span>
@@ -134,7 +143,7 @@ with k3:
         <div class="kpi-value" data-counter="{n_404}">{n_404}</div>
         <span class="kpi-delta neutral">{pct_404}% del total</span>
     </div>""", unsafe_allow_html=True)
-with k4:
+with k5:
     st.markdown(f"""
     <div class="kpi-card red" style="min-height:126px;animation:fadeSlideUp 0.45s ease forwards;animation-delay:0.3s;opacity:0">
         <span class="kpi-icon">⚠️</span>

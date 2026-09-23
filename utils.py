@@ -441,6 +441,7 @@ def fetch_track2_data(start: str, end: str) -> pd.DataFrame:
         WHERE "serviceName" = 'employment'
           AND "createdAt" >= '{start_utc}'
           AND "createdAt" <  '{end_utc}'
+          AND "rut" NOT IN ('55555555-5', '55.555.555-5')
     """
     resp = requests.post(
         RELIF_EXECUTE_URL,
