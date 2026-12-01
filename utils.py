@@ -460,6 +460,93 @@ def fetch_track2_data(start: str, end: str) -> pd.DataFrame:
     return df
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def fetch_track2_monthly(start: str, end: str) -> pd.DataFrame:
+    """Desglose mensual de Track 2 (ApiRequests, serviceName='employment') en 4
+    categorías mutuamente excluyentes y exhaustivas (suman el total del mes):
+
+    - con_data:       success = true (RUT es empleado Buk, liquidación encontrada)
+    - no_es_buk:      consentVerificationResponse.status = 'employee_not_found'
+    - sin_data_error: statusCode 404 pero el RUT SÍ es empleado Buk (sin liquidación)
+    - errores:        el resto (5xx, upstream, etc. — errores de sistema)
+    """
+    token = get_token()
+    _tz = pytz.timezone("America/Santiago")
+    _fmt = "%Y-%m-%dT%H:%M:%SZ"
+    start_utc = _tz.localize(datetime.strptime(start, "%Y-%m-%d")).astimezone(pytz.utc).strftime(_fmt)
+    end_utc   = _tz.localize(datetime.strptime(end,   "%Y-%m-%d")).astimezone(pytz.utc).strftime(_fmt)
+    query = f"""
+        SELECT
+          DATE_TRUNC('month', "createdAt" AT TIME ZONE 'America/Santiago') as mes,
+          COUNT(*) as total,
+          SUM(CASE WHEN "success" = true THEN 1 ELSE 0 END) as con_data,
+          SUM(CASE WHEN "success" != true AND "consentVerificationResponse"->>'status' = 'employee_not_found' THEN 1 ELSE 0 END) as no_es_buk,
+          SUM(CASE WHEN "success" != true AND COALESCE("consentVerificationResponse"->>'status','') != 'employee_not_found' AND "statusCode" = 404 THEN 1 ELSE 0 END) as sin_data_error,
+          SUM(CASE WHEN "success" != true AND COALESCE("consentVerificationResponse"->>'status','') != 'employee_not_found' AND "statusCode" != 404 THEN 1 ELSE 0 END) as errores
+        FROM "ApiRequests"
+        WHERE "serviceName" = 'employment'
+          AND "rut" NOT IN ('55555555-5', '55.555.555-5')
+          AND "createdAt" >= '{start_utc}'
+          AND "createdAt" <  '{end_utc}'
+        GROUP BY 1
+        ORDER BY 1
+    """
+    resp = requests.post(
+        RELIF_EXECUTE_URL,
+        headers={"Authorization": f"Bearer {token}"},
+        json={"userQuery": query.strip()},
+        timeout=60,
+    )
+    resp.raise_for_status()
+    results = resp.json().get("results", [])
+    if not results:
+        return pd.DataFrame()
+
+    df = pd.DataFrame(results)
+    for col in ("total", "con_data", "no_es_buk", "sin_data_error", "errores"):
+        df[col] = df[col].astype(int)
+    df["mes"] = pd.to_datetime(df["mes"]).dt.tz_localize(None)
+    return df.sort_values("mes").reset_index(drop=True)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def fetch_track1_sent_to_bank_monthly(start: str, end: str) -> pd.DataFrame:
+    """RUTs únicos de Track 1 (BCI Buk, bukId no nulo) que llegaron a
+    status='sent_to_bank', por mes — estos se facturan igual que un éxito de
+    Track 2 (ver page Track2 Facturación)."""
+    token = get_token()
+    _tz = pytz.timezone("America/Santiago")
+    _fmt = "%Y-%m-%dT%H:%M:%SZ"
+    start_utc = _tz.localize(datetime.strptime(start, "%Y-%m-%d")).astimezone(pytz.utc).strftime(_fmt)
+    end_utc   = _tz.localize(datetime.strptime(end,   "%Y-%m-%d")).astimezone(pytz.utc).strftime(_fmt)
+    query = f"""
+        SELECT
+          DATE_TRUNC('month', "createdAt" AT TIME ZONE 'America/Santiago') as mes,
+          COUNT(DISTINCT rut) as n
+        FROM "BankOfferRequests"
+        WHERE bank = 'BCI' AND "bukId" IS NOT NULL AND status = 'sent_to_bank'
+          AND "createdAt" >= '{start_utc}'
+          AND "createdAt" <  '{end_utc}'
+        GROUP BY 1
+        ORDER BY 1
+    """
+    resp = requests.post(
+        RELIF_EXECUTE_URL,
+        headers={"Authorization": f"Bearer {token}"},
+        json={"userQuery": query.strip()},
+        timeout=60,
+    )
+    resp.raise_for_status()
+    results = resp.json().get("results", [])
+    if not results:
+        return pd.DataFrame()
+
+    df = pd.DataFrame(results)
+    df["n"] = df["n"].astype(int)
+    df["mes"] = pd.to_datetime(df["mes"]).dt.tz_localize(None)
+    return df.sort_values("mes").reset_index(drop=True)
+
+
 def _trend_arrow(pct: float) -> str:
     if pct > 0:
         return f'<span class="kpi-delta up">↑ {pct:.0f}% vs período anterior</span>'
